@@ -1,6 +1,2 @@
 import("stdfaust.lib");
-
-freq = 440.0;
-phase = os.phasor(freq / ma.SR);
-
-process = sin(2.0 * ma.PI * phase) * 1;
+process = ba.pulsen(1, 10000) : pm.djembe(60, 0.3, 0.4, 1) <: dm.freeverb_demo;

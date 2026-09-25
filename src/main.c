@@ -29,7 +29,6 @@ static synth_t synth;
 static bool usb_midi_was_mounted;
 
 #ifdef EMU
-#define FS 32000
 static PaStream* stream;
 static PaError err;
 void paerror(const char* e) {
@@ -38,14 +37,14 @@ void paerror(const char* e) {
 }
 
 int pacb(const void* input,
-    int32_t* output,
+    void* output,
     unsigned long frameCount,
     const PaStreamCallbackTimeInfo* timeInfo,
     PaStreamCallbackFlags statusFlags,
     void* userData) 
 {
-    synth_render(&synth, output, AUDIO_FRAMES_PER_BUFFER);
-    return 0;
+    synth_render(&synth, output, frameCount);
+    return paContinue;
 }
 #endif
 
@@ -140,16 +139,7 @@ int main(void) {
     if (Pa_Initialize() != paNoError)
         paerror("init");
     //		wavfile = fopen("out.wav", "wb");
-    err = Pa_OpenDefaultStream(&stream, 2, 2, paInt32, FS, AUDIO_FRAMES_PER_BUFFER, pacb, NULL);
-    if (err != paNoError)
-    {
-        // second attempt.. now without input! 
-        err = Pa_OpenDefaultStream(&stream, 0, 2, paInt32, FS, AUDIO_FRAMES_PER_BUFFER, pacb, NULL);
-        if (err != paNoError)
-        {
-            paerror("open");
-        }
-    }
+    err = Pa_OpenDefaultStream(&stream, 0, 2, paInt32 | paNonInterleaved, SYNTH_SAMPLE_RATE, AUDIO_FRAMES_PER_BUFFER, pacb, NULL);
 
     err = Pa_StartStream(stream);
     if (err != paNoError)
@@ -173,7 +163,7 @@ int main(void) {
         }
 #else
         // TODO
-        uint32_t audio_frames[AUDIO_FRAMES_PER_BUFFER];
+        uint32_t audio_frames[AUDIO_FRAMES_PER_BUFFER * 2];
             synth_render(&synth, audio_frames, AUDIO_FRAMES_PER_BUFFER);
             continue;
 #endif

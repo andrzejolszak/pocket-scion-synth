@@ -23,7 +23,8 @@ uint8_t g_midi_ch = 0;
 #include "pra32-u-constants.h"
 // #include "pra32-u-synth.h"
 
-static FAUSTFLOAT faust_output[256];
+static FAUSTFLOAT faust_outputL[256];
+static FAUSTFLOAT faust_outputR[256];
 
 namespace {
 
@@ -1216,23 +1217,36 @@ void synth_render
         return;
     }
 
-    float *outputs[1] = {faust_output};
+    float *outputs[2] = {faust_outputL, faust_outputR};
     faust_osc.compute(static_cast<int>(frame_count), outputs, outputs);
 
     int16_t left = 0;
     for (uint32_t frame = 0; frame < frame_count; ++frame) {
-        float sample = faust_output[frame];
-        int32_t value = static_cast<int32_t>(sample * 32767.0f);
+        float sampleL = faust_outputL[frame];
+        int32_t valueL = static_cast<int32_t>(sampleL * 32767.0f);
 
-        if (value > 32767)
-            value = 32767;
-        else if (value < -32768)
-            value = -32768;
+        if (valueL > 32767)
+            valueL = 32767;
+        else if (valueL < -32768)
+            valueL = -32768;
 
-        left = static_cast<int16_t>(value);
-        int16_t right = left;
-        stereo_frames[frame] = (static_cast<uint32_t>(static_cast<uint16_t>(left)) << 16) |
-            static_cast<uint16_t>(right);
+        left = static_cast<int16_t>(valueL);
+
+        float sampleR = faust_outputR[frame];
+        int32_t valueR = static_cast<int32_t>(sampleR * 32767.0f);
+
+        if (valueR > 32767)
+            valueR = 32767;
+        else if (valueR < -32768)
+            valueR = -32768;
+
+        int16_t right = static_cast<int16_t>(valueR);
+
+        stereo_frames[frame * 2] = left;
+        stereo_frames[frame * 2 + 1] = right;
+
+        // stereo_frames[frame] = (static_cast<uint32_t>(static_cast<uint16_t>(left)) << 16) |
+        //      static_cast<uint16_t>(right);
     }
     synth->visual_amp_envelope = left;
     synth->visual_lfo = left;
