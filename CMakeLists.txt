@@ -1,6 +1,5 @@
 cmake_minimum_required(VERSION 3.13)
 
-set(PICO_PLATFORM host)
 
 set(PICO_BOARD_HEADER_DIRS ${CMAKE_CURRENT_LIST_DIR}/boards)
 set(PICO_BOARD pocket_scion CACHE STRING "Pocket SCION board")
@@ -22,6 +21,7 @@ set(CMAKE_CXX_STANDARD 17)
 pico_sdk_init()
 
 add_executable(pocket_scion_synth
+    src/faust_osc.h
     src/main.c
     src/audio_i2s.c
     src/controls.c
@@ -32,7 +32,10 @@ add_executable(pocket_scion_synth
     src/status_rgb.c
     src/synth.cpp
     src/usb_descriptors.c
-    src/pra32-u-constants.h)
+    src/pra32-u-constants.h
+    src/dsp.h
+    src/oscillators.h
+    src/wavetables.h)
 
 pico_set_program_name(pocket_scion_synth "Pocket SCION FAUST")
 pico_set_program_version(pocket_scion_synth "2.3.0")

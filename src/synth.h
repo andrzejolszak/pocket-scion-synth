@@ -60,6 +60,8 @@ typedef struct synth {
     float sensor_proximity;
     float sensor_bend;
     float previous_mean_us;
+    uint32_t frame;
+    uint32_t random_state2;
 } synth_t;
 
 #ifdef __cplusplus

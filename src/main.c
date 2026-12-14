@@ -43,6 +43,10 @@ int pacb(const void* input,
     PaStreamCallbackFlags statusFlags,
     void* userData) 
 {
+    // Important: don't exceed our fixed buffers.
+    if (frameCount > 256)
+        return paAbort;
+
     synth_render(&synth, output, frameCount);
     return paContinue;
 }
@@ -139,7 +143,7 @@ int main(void) {
     if (Pa_Initialize() != paNoError)
         paerror("init");
     //		wavfile = fopen("out.wav", "wb");
-    err = Pa_OpenDefaultStream(&stream, 0, 2, paInt32 | paNonInterleaved, SYNTH_SAMPLE_RATE, AUDIO_FRAMES_PER_BUFFER, pacb, NULL);
+    err = Pa_OpenDefaultStream(&stream, 0, 2, paInt16, SYNTH_SAMPLE_RATE, AUDIO_FRAMES_PER_BUFFER, pacb, NULL);
 
     err = Pa_StartStream(stream);
     if (err != paNoError)
@@ -162,10 +166,12 @@ int main(void) {
             continue;
         }
 #else
-        // TODO
-        uint32_t audio_frames[AUDIO_FRAMES_PER_BUFFER * 2];
-            synth_render(&synth, audio_frames, AUDIO_FRAMES_PER_BUFFER);
+        if ((&synth)->frame % 4 == 0)
+        {
+            uint32_t audio_frames[AUDIO_FRAMES_PER_BUFFER];
+                synth_render(&synth, audio_frames, AUDIO_FRAMES_PER_BUFFER);
             continue;
+        }
 #endif
         sensor_service();
         synth_service(&synth);

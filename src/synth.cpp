@@ -14,7 +14,7 @@
 #include "raw_capture.h"
 
 #include <faust/dsp/dsp.h>
-#include "faust_osc.h"
+//#include "faust_osc.h"
 
 // PRA32-U uses Arduino's boolean alias in its otherwise portable DSP headers.
 using boolean = bool;
@@ -23,8 +23,8 @@ uint8_t g_midi_ch = 0;
 #include "pra32-u-constants.h"
 // #include "pra32-u-synth.h"
 
-static FAUSTFLOAT faust_outputL[256];
-static FAUSTFLOAT faust_outputR[256];
+//static FAUSTFLOAT faust_outputL[256];
+//static FAUSTFLOAT faust_outputR[256];
 
 namespace {
 
@@ -32,7 +32,7 @@ namespace {
 // chorus and stereo/ping-pong delay are enabled again after timing validation.
 // PRA32_U_Synth<false> engine;
 
-ScionFaustOsc faust_osc;
+// ScionFaustOsc faust_osc;
 
 constexpr float sensitivity_values[] = {
     2.0f, 2.5f, 3.0f, 3.5f, 4.0f, 5.0f, 6.5f, 8.0f
@@ -759,7 +759,9 @@ void synth_init(synth_t *synth) {
     apply_scene(0);
     // TODO:
     // multicore_launch_core1(core1_entry);
-    faust_osc.init(SYNTH_SAMPLE_RATE);
+    // faust_osc.init(SYNTH_SAMPLE_RATE);
+
+    printf("sizeof(FAUSTFLOAT) = %zu\n", sizeof(FAUSTFLOAT));
 }
 
 void synth_startup_chord(synth_t *synth) {
@@ -1186,6 +1188,21 @@ void synth_sensor_window(synth_t *synth, const sensor_stats_t *stats) {
     });
 }
 
+uint16_t sine_approx(uint32_t counter)
+{
+    int32_t x = (int32_t)(counter & 0x3FF);
+
+    if (x > 512)
+        x -= 1024;
+
+    int32_t ax = (x < 0) ? -x : x;
+
+    int32_t y = (int32_t)((4LL * x * (512 - ax) * 1000) / 262144);
+
+    return (uint16_t)(y + 1000);
+}
+
+
 #ifndef EMU
 void __not_in_flash_func(synth_render)
 #else
@@ -1210,47 +1227,61 @@ void synth_render
                 : 0;
             int16_t sample = scale_sample(raw, synth->master_gain_q15);
             stereo_frames[frame] =
-                (static_cast<uint32_t>(static_cast<uint16_t>(sample)) << 16) |
-                static_cast<uint16_t>(sample);
+                (static_cast<uint32_t>(static_cast<uint16_t>(sample * 16)) << 16) |
+                static_cast<uint16_t>(sample * 16);
         }
         synth->transport_frame += frame_count;
         return;
     }
 
-    float *outputs[2] = {faust_outputL, faust_outputR};
-    faust_osc.compute(static_cast<int>(frame_count), outputs, outputs);
+    synth->frame++;
+    uint16_t random = static_cast<uint16_t>(random_u32(synth));
 
+    // for (int i = 0; i < 256; i++) {
+    //     faust_outputL[i] = ((i - 128) / 128.0f);
+    //     faust_outputR[255 - i] = ((i - 128) / 128.0f);
+    // }
+    // memset(faust_outputL, -32769.0f, sizeof(faust_outputL));
+    // memset(faust_outputL + 128, 32767.0f, 128);
+    // memset(faust_outputR, 0, sizeof(faust_outputR));
+    // memset(faust_outputR + 128, 32767.0f, 128);
+
+    // FAUSTFLOAT* outputs[2] = { faust_outputL, faust_outputR };
+    // faust_osc.compute(static_cast<int>(frame_count), NULL, outputs);
+
+    float* out = (float*)stereo_frames;
     int16_t left = 0;
     for (uint32_t frame = 0; frame < frame_count; ++frame) {
-        float sampleL = faust_outputL[frame];
-        int32_t valueL = static_cast<int32_t>(sampleL * 32767.0f);
+        // FAUSTFLOAT sampleL = faust_outputL[frame];
+        // int32_t valueL = static_cast<int32_t>(sampleL * 32767.0f);
+        // 
+        // if (valueL > 32767)
+        //     valueL = 32767;
+        // else if (valueL < -32768)
+        //     valueL = -32768;
+        // 
+        // left = static_cast<int16_t>(valueL);
+        // 
+        // FAUSTFLOAT sampleR = faust_outputR[frame];
+        // int32_t valueR = static_cast<int32_t>(sampleR * 32767.0f);
+        // 
+        // if (valueR > 32767)
+        //     valueR = 32767;
+        // else if (valueR < -32768)
+        //     valueR = -32768;
+        // 
+        // int16_t right = static_cast<int16_t>(valueR);
 
-        if (valueL > 32767)
-            valueL = 32767;
-        else if (valueL < -32768)
-            valueL = -32768;
+        // stereo_frames[frame * 2] = static_cast<uint32_t>(frame );
+        // stereo_frames[frame * 2 + 1] = static_cast<uint32_t>(frame);
+        //stereo_frames[frame * 2] = static_cast<uint16_t>(frame * 16);
+        //stereo_frames[frame * 2 + 1] = static_cast<uint16_t>(frame * 16);
 
-        left = static_cast<int16_t>(valueL);
-
-        float sampleR = faust_outputR[frame];
-        int32_t valueR = static_cast<int32_t>(sampleR * 32767.0f);
-
-        if (valueR > 32767)
-            valueR = 32767;
-        else if (valueR < -32768)
-            valueR = -32768;
-
-        int16_t right = static_cast<int16_t>(valueR);
-
-        stereo_frames[frame * 2] = left;
-        stereo_frames[frame * 2 + 1] = right;
-
-        // stereo_frames[frame] = (static_cast<uint32_t>(static_cast<uint16_t>(left)) << 16) |
-        //      static_cast<uint16_t>(right);
+        uint16_t modd = sine_approx(frame);
+        int16_t sample = scale_sample(random, synth->master_gain_q15);
+        stereo_frames[frame] = (static_cast<uint32_t>(static_cast<uint16_t>(sample)) << 16) |
+                 static_cast<uint16_t>(sample );
     }
-    synth->visual_amp_envelope = left;
-    synth->visual_lfo = left;
-    synth->transport_frame += frame_count;
 }
 
 void synth_service(synth_t *synth) {
