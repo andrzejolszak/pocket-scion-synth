@@ -95,20 +95,6 @@ class ScionFaustOsc : public dsp {
 	ScionFaustOsc& operator=(const ScionFaustOsc&) = default;
 	
 	void metadata(Meta* m) { 
-		m->declare("basics.lib/name", "Faust Basic Element Library");
-		m->declare("basics.lib/version", "1.22.0");
-		m->declare("compile_options", "-lang cpp -fpga-mem-th 4 -rui -ct 1 -cn ScionFaustOsc -es 1 -mcd 16 -mdd 1024 -mdy 33 -single -ftz 0");
-		m->declare("filename", "faust_osc.dsp");
-		m->declare("maths.lib/author", "GRAME");
-		m->declare("maths.lib/copyright", "GRAME");
-		m->declare("maths.lib/license", "LGPL with exception");
-		m->declare("maths.lib/name", "Faust Math Library");
-		m->declare("maths.lib/version", "2.9.0");
-		m->declare("name", "faust_osc");
-		m->declare("oscillators.lib/name", "Faust Oscillator Library");
-		m->declare("oscillators.lib/version", "1.7.0");
-		m->declare("platform.lib/name", "Generic Platform Library");
-		m->declare("platform.lib/version", "1.3.0");
 	}
 
 	virtual int getNumInputs() {
@@ -162,8 +148,6 @@ class ScionFaustOsc : public dsp {
 	}
 	
 	virtual void buildUserInterface(UI* ui_interface) {
-		ui_interface->openVerticalBox("faust_osc");
-		ui_interface->closeBox();
 	}
 	
 	virtual void compute(int count, FAUSTFLOAT** RESTRICT inputs, FAUSTFLOAT** RESTRICT outputs) {
@@ -173,7 +157,7 @@ class ScionFaustOsc : public dsp {
 			iVec1[0] = 1;
 			float fTemp0 = ((1 - iVec1[1]) ? 0.0f : fConst0 + fRec1[1]);
 			fRec1[0] = fTemp0 - std::floor(fTemp0);
-			float fTemp1 = 0.1f * ftbl0ScionFaustOscSIG0[std::max<int>(0, std::min<int>(static_cast<int>(65536.0f * fRec1[0]), 65535))];
+			float fTemp1 = 0.01f * ftbl0ScionFaustOscSIG0[std::max<int>(0, std::min<int>(static_cast<int>(65536.0f * fRec1[0]), 65535))];
 			output0[i0] = static_cast<FAUSTFLOAT>(fTemp1);
 			output1[i0] = static_cast<FAUSTFLOAT>(fTemp1);
 			iVec1[1] = iVec1[0];

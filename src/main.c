@@ -137,7 +137,6 @@ int main(void) {
     raw_capture_init();
     status_rgb_init();
     show_program_state();
-    synth_startup_chord(&synth);
 
 #ifdef EMU
     if (Pa_Initialize() != paNoError)
