@@ -142,7 +142,7 @@ int main(void) {
     if (Pa_Initialize() != paNoError)
         paerror("init");
     //		wavfile = fopen("out.wav", "wb");
-    err = Pa_OpenDefaultStream(&stream, 0, 2, paInt16, SYNTH_SAMPLE_RATE, AUDIO_FRAMES_PER_BUFFER, pacb, NULL);
+    err = Pa_OpenDefaultStream(&stream, 0, 2, paInt16, SYNTH_SAMPLE_RATE , AUDIO_FRAMES_PER_BUFFER, pacb, NULL);
 
     err = Pa_StartStream(stream);
     if (err != paNoError)
@@ -162,13 +162,6 @@ int main(void) {
         if (audio_i2s_take_buffer(&audio_frames)) {
             synth_render(&synth, audio_frames, AUDIO_FRAMES_PER_BUFFER);
             audio_i2s_submit_buffer(audio_frames);
-            continue;
-        }
-#else
-        if ((&synth)->frame % 4 == 0)
-        {
-            uint32_t audio_frames[AUDIO_FRAMES_PER_BUFFER];
-                synth_render(&synth, audio_frames, AUDIO_FRAMES_PER_BUFFER);
             continue;
         }
 #endif

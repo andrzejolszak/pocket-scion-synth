@@ -220,7 +220,9 @@ void core1_entry
         //}
 
 #ifndef EMU
-        tight_loop_contents();
+        //if (!engine.secondary_core_process()) {
+            tight_loop_contents();
+        //}
 #endif
     }
 }
@@ -260,12 +262,11 @@ void synth_init(synth_t *synth) {
     synth->volume_index = 7;
     synth->duration_index = 3;
     synth->master_gain_q15 = volume_gain_q15[synth->volume_index];
-//    engine.initialize();
-    // TODO:
-    // multicore_launch_core1(core1_entry);
-    faust_osc.init(SYNTH_SAMPLE_RATE);
 
-    printf("sizeof(FAUSTFLOAT) = %zu\n", sizeof(FAUSTFLOAT));
+#ifndef EMU
+    // multicore_launch_core1(core1_entry);
+#endif
+    faust_osc.init(SYNTH_SAMPLE_RATE);
 }
 
 void synth_set_sensitivity_step(synth_t *synth, int direction) {
@@ -434,26 +435,12 @@ void synth_sensor_window(synth_t *synth, const sensor_stats_t *stats) {
     const sensor_route_t route = sensor_route(bank, patch);
 }
 
-uint16_t sine_approx(uint32_t counter)
-{
-    int32_t x = (int32_t)(counter & 0x3FF);
-
-    if (x > 512)
-        x -= 1024;
-
-    int32_t ax = (x < 0) ? -x : x;
-
-    int32_t y = (int32_t)((4LL * x * (512 - ax) * 1000) / 262144);
-
-    return (uint16_t)(y + 1000);
-}
-
-static inline uint16_t float_to_uint16(float x)
+static inline int16_t float_to_uint16(float x)
 {
     if (x < -1.0f) x = -1.0f;
     if (x > 1.0f) x = 1.0f;
 
-    return (uint16_t)((x + 1.0f) * 32767.5f);
+    return (int16_t)((x) * 32767.0f);
 }
 
 #ifndef EMU
@@ -488,24 +475,20 @@ void synth_render
     }
 
     synth->frame++;
-    uint16_t random = static_cast<uint16_t>(random_u32(synth));
 
     FAUSTFLOAT* outputs[2] = { faust_outputL, faust_outputR };
-    faust_osc.compute(static_cast<int>(frame_count), NULL, outputs);
+    faust_osc.compute(static_cast<int>(frame_count), outputs, outputs);
 
-    float* out = (float*)stereo_frames;
-    int16_t left = 0;
+    int16_t* output = (int16_t*)stereo_frames;
     for (uint32_t frame = 0; frame < frame_count; ++frame) {
         FAUSTFLOAT sampleL = faust_outputL[frame];
         FAUSTFLOAT sampleR = faust_outputR[frame];
 
-        stereo_frames[frame] = (static_cast<uint32_t>(static_cast<uint16_t>(scale_sample(float_to_uint16(sampleL), synth->master_gain_q15))) << 16) |
-            static_cast<uint16_t>(scale_sample(float_to_uint16(sampleR), synth->master_gain_q15));
+        int16_t scaledL = scale_sample(float_to_uint16(sampleL), synth->master_gain_q15);
+        int16_t scaledR = scale_sample(float_to_uint16(sampleL), synth->master_gain_q15);
 
-        // uint16_t modd = sine_approx(frame);
-        // int16_t sample = scale_sample(random, synth->master_gain_q15);
-        // stereo_frames[frame] = (static_cast<uint32_t>(static_cast<uint16_t>(sample)) << 16) |
-        //          static_cast<uint16_t>(sample );
+        output[frame * 2] = scaledR;
+        output[frame * 2 + 1] = 0;
     }
 }
 
