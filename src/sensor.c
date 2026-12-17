@@ -10,22 +10,20 @@
 #include "pico/time.h"
 #endif
 
-#define EDGE_QUEUE_SIZE 32u
 #define WINDOW_SIZE 10u
 #define MIN_INTERVAL_US 2500u
 
-static volatile uint32_t edge_queue[EDGE_QUEUE_SIZE];
+volatile uint32_t edge_queue[EDGE_QUEUE_SIZE];
 static volatile uint8_t edge_head;
 static volatile uint8_t edge_tail;
 static volatile uint32_t dropped_edges;
 
 static uint32_t intervals[WINDOW_SIZE];
-static uint8_t interval_count;
+uint8_t interval_count;
 static uint32_t last_timestamp;
 static bool have_last_timestamp;
 static bool window_ready;
 
-// TODO
 #ifdef EMU
 void __compiler_memory_barrier() {}
 #endif
@@ -44,6 +42,10 @@ static void sensor_gpio_irq(unsigned int gpio, uint32_t events) {
     edge_head = next;
 }
 
+void sensor_gpio_irq_emu()
+{
+    sensor_gpio_irq(0, 0);
+}
 
 void sensor_init(void) {
     memset(intervals, 0, sizeof(intervals));
@@ -102,6 +104,9 @@ bool sensor_take_window(sensor_stats_t *out, float sensitivity) {
     memcpy(local, intervals, sizeof(local));
     window_ready = false;
     restore_interrupts(irq_state);
+#else
+    memcpy(local, intervals, sizeof(local));
+    window_ready = false;
 #endif
 
     sensor_analyze_intervals(local, sensitivity, out);

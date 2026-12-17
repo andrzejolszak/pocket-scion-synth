@@ -14,6 +14,11 @@ typedef struct {
     bool trigger;
 } sensor_stats_t;
 
+#define EDGE_QUEUE_SIZE 32u
+extern volatile uint32_t edge_queue[EDGE_QUEUE_SIZE];
+extern uint8_t interval_count;
+
+void sensor_gpio_irq_emu();
 void sensor_init(void);
 void sensor_service(void);
 bool sensor_take_window(sensor_stats_t *out, float sensitivity);

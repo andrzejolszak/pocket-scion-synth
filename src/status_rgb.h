@@ -11,6 +11,7 @@ typedef enum {
     STATUS_RGB_PURPLE,
 } status_rgb_colour_t;
 
+void status_rgb_get_pixels(uint8_t pixels[9][3]);
 void status_rgb_init(void);
 void status_rgb_show_level(status_rgb_colour_t colour,
                            uint8_t value, uint8_t maximum);

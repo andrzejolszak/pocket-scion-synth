@@ -286,6 +286,65 @@ static float draw_sensor_slider(int x, int y, int width, int height)
     return sensor_slider / SENSOR_SLIDER_MAX;
 }
 
+#define LED_COUNT 9
+
+static void draw_leds(void)
+{
+    uint8_t pixels[9][3];
+
+    status_rgb_get_pixels(pixels);
+
+    const float spacing = 30.0f;
+    const float radius = 9.0f;
+
+    const Vector2 center = { 400.0f, 300.0f };
+
+    for (int i = 0; i < 9; ++i) {
+        int distance = abs(i - 4);
+
+        Vector2 pos = {
+            center.x + (i < 4 ? -1.0f : 1.0f)
+                         * distance * spacing,
+            center.y
+        };
+
+        if (i == 4) {
+            pos.x = center.x;
+        }
+
+        Color color = {
+            (unsigned char)(pixels[i][0] * 255 / 100),
+            (unsigned char)(pixels[i][1] * 255 / 100),
+            (unsigned char)(pixels[i][2] * 255 / 100),
+            255
+        };
+
+        DrawCircleV(pos, radius * 2.0f,
+            Fade(color, 0.20f));
+
+        DrawCircleV(pos, radius, color);
+    }
+
+    DrawText("9 RGB PIXELS", 350, 370, 16, GRAY);
+}
+
+static void draw_edge_sparkline(int x, int y, int width, int height)
+{
+    DrawText("EDGE QUEUE", x, y, 12, UI_MUTED);
+
+    for (int i = 1; i < EDGE_QUEUE_SIZE; i++) {
+        float x1 = x + (float)(i - 1) / EDGE_QUEUE_SIZE * width;
+        float x2 = x + (float)i / EDGE_QUEUE_SIZE * width;
+
+        float v1 = edge_queue[i - 1] % height;
+        float v2 = edge_queue[i] % height;
+
+        DrawLine(x1, y + 20 + height - v1,
+            x2, y + 20 + height - v2,
+            UI_ACCENT);
+    }
+}
+
 void draw_ui(void)
 {
     int w = GetScreenWidth();
@@ -475,6 +534,10 @@ void draw_ui(void)
         155
     );
 
+    if (manual_sensor > 0 && (int32_t)(manual_sensor * 100.0f) % 2 == 0) {
+        sensor_gpio_irq_emu();
+    }
+
     DrawText(TextFormat("INPUT: %d%%",
         (int)(manual_sensor * 100)),
         left + 30, sensor_y + 65, 18, UI_TEXT);
@@ -511,8 +574,14 @@ void draw_ui(void)
             17, UI_TEXT);
     }
 
-    DrawText("POCKET SCION SYNTH  |  RAYLIB",
-        margin, h - 24, 11, UI_MUTED);
+    draw_leds();
+
+    draw_edge_sparkline(30, 850, 500, 60);
+
+    DrawText(
+        TextFormat("INTERVAL COUNT: %u", (unsigned)interval_count),
+        margin, h - 24, 11, UI_MUTED
+    );
 
     EndDrawing();
 }

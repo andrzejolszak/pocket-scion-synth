@@ -26,7 +26,8 @@ static void capture_dma_irq(void) {
     uint32_t status = dma_hw->ints1;
 #else
 // TODO
-    uint32_t status = 0;
+    uint32_t status = 1;
+    capture_ready = true;
 #endif
     for (unsigned i = 0; i < RAW_CAPTURE_BUFFER_COUNT; ++i) {
 #ifndef EMU

@@ -134,6 +134,15 @@ static rgb_t intensify_colour(rgb_t colour) {
     return colour;
 }
 
+void status_rgb_get_pixels(uint8_t output[9][3])
+{
+    for (unsigned i = 0; i < RGB_LED_COUNT; ++i) {
+        output[i][0] = pixels[i].red;
+        output[i][1] = pixels[i].green;
+        output[i][2] = pixels[i].blue;
+    }
+}
+
 static rgb_t program_colour(uint8_t program, bool pitch_bend_enabled) {
     const unsigned count = sizeof(scene_colours) / sizeof(scene_colours[0]);
     rgb_t colour = scene_colours[program % count];

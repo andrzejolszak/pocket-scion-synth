@@ -5,6 +5,9 @@
 #ifndef EMU
 #include "hardware/gpio.h"
 #include "pico/time.h"
+#else
+#include <windows.h>
+#include <stdint.h>
 #endif // !EMU
 
 
@@ -85,10 +88,25 @@ void controls_init(void) {
 #endif
 }
 
-// TODO
 #ifdef EMU
 uint32_t time_us_32() {
-    return 0;
+    static LARGE_INTEGER frequency = { 0 };
+
+    if (frequency.QuadPart == 0) {
+        QueryPerformanceFrequency(&frequency);
+    }
+
+    LARGE_INTEGER counter;
+    QueryPerformanceCounter(&counter);
+
+    uint64_t ticks = (uint64_t)counter.QuadPart;
+    uint64_t freq = (uint64_t)frequency.QuadPart;
+
+    uint64_t us =
+        (ticks / freq) * 1000000ULL +
+        ((ticks % freq) * 1000000ULL) / freq;
+
+    return (uint32_t)us;
 }
 
 bool gpio_get(uint8_t pin) {
