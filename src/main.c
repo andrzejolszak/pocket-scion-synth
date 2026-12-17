@@ -25,10 +25,15 @@
 #include "status_rgb.h"
 #include "synth.h"
 
+
 static synth_t synth;
 static bool usb_midi_was_mounted;
 
 #ifdef EMU
+
+#include "raylib.h"
+#pragma comment(lib, "winmm.lib")
+
 static PaStream* stream;
 static PaError err;
 void paerror(const char* e) {
@@ -122,6 +127,14 @@ static void apply_control(control_event_t event) {
     }
 }
 
+void draw_ui(void)
+{
+    BeginDrawing();
+    ClearBackground(RAYWHITE);
+    DrawText("Hello!", 350, 280, 30, BLACK);
+    EndDrawing();
+}
+
 int main(void) {
 #ifndef EMU
     set_sys_clock_khz(153600u, true);
@@ -147,7 +160,10 @@ int main(void) {
     err = Pa_StartStream(stream);
     if (err != paNoError)
         paerror("start");
+
+    InitWindow(800, 600, "Pocket Scion");
 #endif
+
 
     for (;;) {
         midi_service();
@@ -197,6 +213,15 @@ int main(void) {
 
 #ifndef EMU
         tight_loop_contents();
+#else
+
+        if (WindowShouldClose())
+        {
+            CloseWindow();
+            return;
+        }
+
+        draw_ui();
 #endif
     }
 }
