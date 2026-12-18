@@ -1,10 +1,13 @@
+
 #include <stdint.h>
 
 #ifndef EMU
 #include "audio_i2s.h"
 #else
 #include <stdio.h>
+#include <stdlib.h>
 #include <portaudio.h>
+#include <math.h>
 #define AUDIO_FRAMES_PER_BUFFER 256u
 #endif
 
@@ -25,7 +28,6 @@
 #include "status_rgb.h"
 #include "synth.h"
 
-
 static synth_t synth;
 static bool usb_midi_was_mounted;
 
@@ -36,6 +38,12 @@ static bool usb_midi_was_mounted;
 
 static PaStream* stream;
 static PaError err;
+
+/* Photograph */
+static Texture2D synth_texture;
+static float synth_scale;
+static Vector2 synth_offset;
+
 void paerror(const char* e) {
     printf("PortAudio error: %s-> %s\n", e, Pa_GetErrorText(err));
     exit(1);
@@ -46,9 +54,8 @@ int pacb(const void* input,
     unsigned long frameCount,
     const PaStreamCallbackTimeInfo* timeInfo,
     PaStreamCallbackFlags statusFlags,
-    void* userData) 
+    void* userData)
 {
-    // Important: don't exceed our fixed buffers.
     if (frameCount > 256)
         return paAbort;
 
@@ -60,141 +67,301 @@ int pacb(const void* input,
 static void show_program_state(void) {
     if (synth.raw_mode) {
         status_rgb_show_raw_mode();
-    } else {
+    }
+    else {
         status_rgb_show_program(synth_program_id(&synth),
-                                synth.pitch_bend_enabled != 0u);
+            synth.pitch_bend_enabled != 0u);
     }
 }
 
 static void apply_control(control_event_t event) {
     switch (event) {
-        case CONTROL_SENSITIVITY_DOWN:
-            synth_set_sensitivity_step(&synth, -1);
-            status_rgb_show_level(STATUS_RGB_GREEN, synth.sensitivity_index, 7);
-            break;
-        case CONTROL_SENSITIVITY_UP:
-            synth_set_sensitivity_step(&synth, 1);
-            status_rgb_show_level(STATUS_RGB_GREEN, synth.sensitivity_index, 7);
-            break;
-        case CONTROL_MODE:
-            synth_next_mode(&synth);
-            show_program_state();
-            break;
-        case CONTROL_BANK_NEXT:
-            synth_next_bank(&synth);
-            show_program_state();
-            break;
-        case CONTROL_PITCH_BEND_TOGGLE:
-            synth_toggle_pitch_bend(&synth);
-            show_program_state();
-            break;
-        case CONTROL_MIDI_MODE_TOGGLE:
-            synth_toggle_midi_mode(&synth);
-            status_rgb_show_midi_mode(synth.midi_multichannel != 0u);
-            break;
-        case CONTROL_RAW_MODE_TOGGLE:
-            synth_toggle_raw_mode(&synth);
-            show_program_state();
-            break;
-        case CONTROL_VOLUME_DOWN:
-            synth_set_volume_step(&synth, -1);
-            status_rgb_show_level(STATUS_RGB_YELLOW, synth.volume_index, 11);
-            break;
-        case CONTROL_VOLUME_UP:
-            synth_set_volume_step(&synth, 1);
-            status_rgb_show_level(STATUS_RGB_YELLOW, synth.volume_index, 11);
-            break;
-        case CONTROL_DURATION_DOWN:
-            synth_set_duration_step(&synth, -1);
-            status_rgb_show_level(STATUS_RGB_CYAN, synth.duration_index, 7);
-            break;
-        case CONTROL_DURATION_UP:
-            synth_set_duration_step(&synth, 1);
-            status_rgb_show_level(STATUS_RGB_CYAN, synth.duration_index, 7);
-            break;
-        case CONTROL_ROOT_DOWN:
-            synth_set_root_step(&synth, -1);
-            status_rgb_show_level(STATUS_RGB_PURPLE,
-                                  (uint8_t)(synth.root_note - 24u), 48);
-            break;
-        case CONTROL_ROOT_UP:
-            synth_set_root_step(&synth, 1);
-            status_rgb_show_level(STATUS_RGB_PURPLE,
-                                  (uint8_t)(synth.root_note - 24u), 48);
-            break;
-        default:
-            break;
+    case CONTROL_SENSITIVITY_DOWN:
+        synth_set_sensitivity_step(&synth, -1);
+        status_rgb_show_level(STATUS_RGB_GREEN, synth.sensitivity_index, 7);
+        break;
+    case CONTROL_SENSITIVITY_UP:
+        synth_set_sensitivity_step(&synth, 1);
+        status_rgb_show_level(STATUS_RGB_GREEN, synth.sensitivity_index, 7);
+        break;
+    case CONTROL_MODE:
+        synth_next_mode(&synth);
+        show_program_state();
+        break;
+    case CONTROL_BANK_NEXT:
+        synth_next_bank(&synth);
+        show_program_state();
+        break;
+    case CONTROL_PITCH_BEND_TOGGLE:
+        synth_toggle_pitch_bend(&synth);
+        show_program_state();
+        break;
+    case CONTROL_MIDI_MODE_TOGGLE:
+        synth_toggle_midi_mode(&synth);
+        status_rgb_show_midi_mode(synth.midi_multichannel != 0u);
+        break;
+    case CONTROL_RAW_MODE_TOGGLE:
+        synth_toggle_raw_mode(&synth);
+        show_program_state();
+        break;
+    case CONTROL_VOLUME_DOWN:
+        synth_set_volume_step(&synth, -1);
+        status_rgb_show_level(STATUS_RGB_YELLOW, synth.volume_index, 11);
+        break;
+    case CONTROL_VOLUME_UP:
+        synth_set_volume_step(&synth, 1);
+        status_rgb_show_level(STATUS_RGB_YELLOW, synth.volume_index, 11);
+        break;
+    case CONTROL_DURATION_DOWN:
+        synth_set_duration_step(&synth, -1);
+        status_rgb_show_level(STATUS_RGB_CYAN, synth.duration_index, 7);
+        break;
+    case CONTROL_DURATION_UP:
+        synth_set_duration_step(&synth, 1);
+        status_rgb_show_level(STATUS_RGB_CYAN, synth.duration_index, 7);
+        break;
+    case CONTROL_ROOT_DOWN:
+        synth_set_root_step(&synth, -1);
+        status_rgb_show_level(STATUS_RGB_PURPLE,
+            (uint8_t)(synth.root_note - 24u), 48);
+        break;
+    case CONTROL_ROOT_UP:
+        synth_set_root_step(&synth, 1);
+        status_rgb_show_level(STATUS_RGB_PURPLE,
+            (uint8_t)(synth.root_note - 24u), 48);
+        break;
+    default:
+        break;
     }
 }
 
+#ifdef EMU
+
 static const Color UI_BG = { 17, 19, 25, 255 };
-static const Color UI_PANEL = { 27, 30, 39, 255 };
-static const Color UI_BORDER = { 48, 53, 65, 255 };
 static const Color UI_TEXT = { 225, 230, 240, 255 };
 static const Color UI_MUTED = { 125, 135, 153, 255 };
 static const Color UI_ACCENT = { 95, 190, 255, 255 };
 static const Color UI_GREEN = { 100, 220, 160, 255 };
 static const Color UI_ORANGE = { 255, 175, 95, 255 };
 
-static bool ui_button(int x, int y, int w, int h,
-    const char* label, bool active)
+/* Convert photograph coordinates to screen coordinates.
+   Photograph dimensions: 1024 x 704. */
+
+static Vector2 image_to_screen(float x, float y)
 {
+    return (Vector2) {
+        synth_offset.x + x * synth_scale,
+            synth_offset.y + y * synth_scale
+    };
+}
+
+static int image_coord(float value)
+{
+    return (int)(value * synth_scale);
+}
+
+/* Photograph buttons.
+   Holding Shift allows click-drag multipress across controls. */
+
+static bool photo_button(float x, float y,
+    float radius, Color highlight)
+{
+    Vector2 center = image_to_screen(x, y);
     Vector2 mouse = GetMousePosition();
 
-    Rectangle r = { (float)x, (float)y, (float)w, (float)h };
+    float r = radius * synth_scale;
 
-    bool hover = CheckCollisionPointRec(mouse, r);
+    bool hover = CheckCollisionPointCircle(mouse, center, r);
 
-    Color bg = active ? (Color) { 48, 83, 112, 255 } : UI_PANEL;
+    bool shift =
+        IsKeyDown(KEY_LEFT_SHIFT) ||
+        IsKeyDown(KEY_RIGHT_SHIFT);
 
-    if (hover)
-        bg = active ? (Color) { 60, 105, 140, 255 }
-    : (Color) { 45, 51, 65, 255 };
+    DrawCircleV(center, r, Fade(highlight, 0.12f));
 
-    DrawRectangleRounded(r, 0.18f, 6, bg);
-    DrawRectangleRoundedLines(r, 0.18f, 6, UI_BORDER);
+    DrawCircleLines(
+        (int)center.x,
+        (int)center.y,
+        r,
+        Fade(highlight, 0.70f)
+    );
 
-    int font = 16;
-    int tw = MeasureText(label, font);
+    if (hover) {
+        DrawCircleV(center, r, Fade(highlight, 0.35f));
 
-    DrawText(label,
-        x + (w - tw) / 2,
-        y + (h - font) / 2,
-        font, UI_TEXT);
+        DrawCircleLines(
+            (int)center.x,
+            (int)center.y,
+            r + 5.0f * synth_scale,
+            highlight
+        );
+    }
+
+    if (shift)
+        return hover && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
 
     return hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }
 
-static void ui_panel(int x, int y, int w, int h,
-    const char* title)
+/* Sensor graph */
+
+#define SENSOR_GRAPH_SAMPLES 100
+
+static float sensor_expression_history[SENSOR_GRAPH_SAMPLES];
+static float sensor_proximity_history[SENSOR_GRAPH_SAMPLES];
+
+static unsigned sensor_graph_index = 0;
+static unsigned sensor_graph_count = 0;
+
+static void draw_sensor_graph(void)
 {
-    Rectangle r = { (float)x, (float)y, (float)w, (float)h };
+    /* Moved lower: original photograph coordinates. */
+    Vector2 origin = image_to_screen(80, 485);
 
-    DrawRectangleRounded(r, 0.035f, 8, UI_PANEL);
-    DrawRectangleRoundedLines(r, 0.035f, 8, UI_BORDER);
+    float width = 250 * synth_scale;
+    float height = 65 * synth_scale;
 
-    DrawText(title, x + 16, y + 12, 17, UI_ACCENT);
-    DrawLine(x + 16, y + 39, x + w - 16, y + 39, UI_BORDER);
+    sensor_expression_history[sensor_graph_index] =
+        synth.sensor_expression;
+
+    sensor_proximity_history[sensor_graph_index] =
+        synth.sensor_proximity;
+
+    sensor_graph_index =
+        (sensor_graph_index + 1) % SENSOR_GRAPH_SAMPLES;
+
+    if (sensor_graph_count < SENSOR_GRAPH_SAMPLES)
+        sensor_graph_count++;
+
+    Rectangle graph = {
+        origin.x, origin.y, width, height
+    };
+
+    DrawRectangleRec(graph, Fade(BLACK, 0.65f));
+    DrawRectangleLinesEx(graph, 1.0f, UI_MUTED);
+
+    DrawText(
+        "SENSOR ACTIVITY",
+        (int)origin.x,
+        (int)(origin.y - 17 * synth_scale),
+        image_coord(12),
+        UI_TEXT
+    );
+
+    for (int i = 1; i < 4; i++) {
+        float gy = origin.y + height * i / 4.0f;
+
+        DrawLine(
+            (int)origin.x,
+            (int)gy,
+            (int)(origin.x + width),
+            (int)gy,
+            Fade(UI_MUTED, 0.3f)
+        );
+    }
+
+    for (unsigned i = 1; i < sensor_graph_count; i++) {
+        unsigned previous =
+            (sensor_graph_index + SENSOR_GRAPH_SAMPLES
+                - sensor_graph_count + i - 1)
+            % SENSOR_GRAPH_SAMPLES;
+
+        unsigned current = (previous + 1) % SENSOR_GRAPH_SAMPLES;
+
+        float x1 = origin.x + width * (i - 1) /
+            (float)(SENSOR_GRAPH_SAMPLES - 1);
+
+        float x2 = origin.x + width * i /
+            (float)(SENSOR_GRAPH_SAMPLES - 1);
+
+        float e1 = origin.y + height -
+            sensor_expression_history[previous] * height;
+
+        float e2 = origin.y + height -
+            sensor_expression_history[current] * height;
+
+        float p1 = origin.y + height -
+            sensor_proximity_history[previous] * height;
+
+        float p2 = origin.y + height -
+            sensor_proximity_history[current] * height;
+
+        DrawLineEx(
+            (Vector2) {
+            x1, e1
+        },
+            (Vector2) {
+            x2, e2
+        },
+            2.0f * synth_scale,
+            UI_GREEN
+        );
+
+        DrawLineEx(
+            (Vector2) {
+            x1, p1
+        },
+            (Vector2) {
+            x2, p2
+        },
+            2.0f * synth_scale,
+            UI_ACCENT
+        );
+    }
+
+    DrawText(
+        "EXPRESSION",
+        (int)origin.x,
+        (int)(origin.y + height + 4 * synth_scale),
+        image_coord(10),
+        UI_GREEN
+    );
+
+    DrawText(
+        "PROXIMITY",
+        (int)(origin.x + 115 * synth_scale),
+        (int)(origin.y + height + 4 * synth_scale),
+        image_coord(10),
+        UI_ACCENT
+    );
 }
 
-static void ui_value(int x, int y, const char* label,
-    unsigned value, unsigned max_value,
-    Color color)
+/* Shift / multipress indicator */
+
+static void draw_multipress_indicator(void)
 {
-    char text[64];
+    bool shift =
+        IsKeyDown(KEY_LEFT_SHIFT) ||
+        IsKeyDown(KEY_RIGHT_SHIFT);
 
-    snprintf(text, sizeof(text), "%s  %u / %u",
-        label, value, max_value);
+    /* Moved higher. */
+    Vector2 pos = image_to_screen(720, 5);
 
-    DrawText(text, x, y, 15, UI_TEXT);
+    Color color = shift ? UI_GREEN : UI_MUTED;
 
-    float ratio = max_value
-        ? (float)value / (float)max_value
-        : 0.0f;
+    Rectangle r = {
+        pos.x, pos.y,
+        190 * synth_scale,
+        32 * synth_scale
+    };
 
-    DrawRectangle(x, y + 24, 200, 7, UI_BORDER);
-    DrawRectangle(x, y + 24, (int)(200 * ratio), 7, color);
+    DrawRectangleRounded(
+        r, 0.25f, 6,
+        Fade(color, shift ? 0.35f : 0.12f)
+    );
+
+    DrawRectangleRoundedLines(r, 0.25f, 6, color);
+
+    DrawText(
+        shift ? "MULTIPRESS ACTIVE" : "HOLD SHIFT: MULTIPRESS",
+        (int)(pos.x + 8 * synth_scale),
+        (int)(pos.y + 9 * synth_scale),
+        image_coord(11),
+        color
+    );
 }
+
+/* Sensor slider */
 
 static float sensor_slider = 0.0f;
 static bool sensor_dragging = false;
@@ -203,8 +370,9 @@ static bool sensor_dragging = false;
 
 static float draw_sensor_slider(int x, int y, int width, int height)
 {
-    const int knob_height = 22;
-    const int track_x = x + width / 2 - 4;
+    const int knob_height = image_coord(22);
+    const int track_x = x + width / 2 - image_coord(4);
+    const int track_width = image_coord(8);
     const int track_height = height - knob_height;
 
     Vector2 mouse = GetMousePosition();
@@ -212,15 +380,15 @@ static float draw_sensor_slider(int x, int y, int width, int height)
     Rectangle track = {
         (float)track_x,
         (float)y,
-        8,
+        (float)track_width,
         (float)track_height
     };
 
     Rectangle knob = {
-        (float)(track_x - 12),
+        (float)(track_x - image_coord(12)),
         (float)(y + sensor_slider / SENSOR_SLIDER_MAX * track_height),
-        32,
-        knob_height
+        (float)image_coord(32),
+        (float)knob_height
     };
 
     bool hovered = CheckCollisionPointRec(mouse, knob);
@@ -232,12 +400,9 @@ static float draw_sensor_slider(int x, int y, int width, int height)
     }
 
     if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
-    {
         sensor_dragging = false;
-    }
 
-    if (sensor_dragging && IsMouseButtonDown(MOUSE_BUTTON_LEFT))
-    {
+    if (sensor_dragging && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
         float position = mouse.y - y - knob_height / 2;
 
         if (position < 0)
@@ -249,33 +414,25 @@ static float draw_sensor_slider(int x, int y, int width, int height)
         sensor_slider =
             position / track_height * SENSOR_SLIDER_MAX;
     }
-    else
-    {
-        // Spring back to the top.
+    else {
         sensor_slider -= sensor_slider * 8.0f * GetFrameTime();
 
         if (sensor_slider < 0.1f)
             sensor_slider = 0.0f;
     }
 
-    // Track
     DrawRectangleRounded(
-        (Rectangle) {
-        (float)track_x, (float)y, 8, (float)track_height
-    },
-        0.5f, 4, UI_BORDER
+        track, 0.5f, 4, UI_MUTED
     );
 
-    // Filled track
     DrawRectangle(
         track_x,
         y,
-        8,
+        track_width,
         (int)(sensor_slider / SENSOR_SLIDER_MAX * track_height),
         UI_ACCENT
     );
 
-    // Knob
     knob.y = y + sensor_slider / SENSOR_SLIDER_MAX * track_height;
 
     DrawRectangleRounded(
@@ -286,6 +443,8 @@ static float draw_sensor_slider(int x, int y, int width, int height)
     return sensor_slider / SENSOR_SLIDER_MAX;
 }
 
+/* RGB LEDs */
+
 #define LED_COUNT 9
 
 static void draw_leds(void)
@@ -294,10 +453,11 @@ static void draw_leds(void)
 
     status_rgb_get_pixels(pixels);
 
-    const float spacing = 30.0f;
-    const float radius = 9.0f;
+    const float spacing = 30.0f * synth_scale;
+    const float radius = 9.0f * synth_scale;
 
-    const Vector2 center = { 400.0f, 300.0f };
+    /* Moved up and left. */
+    const Vector2 center = image_to_screen(365.0f, 275.0f);
 
     for (int i = 0; i < 9; ++i) {
         int distance = abs(i - 4);
@@ -308,9 +468,8 @@ static void draw_leds(void)
             center.y
         };
 
-        if (i == 4) {
+        if (i == 4)
             pos.x = center.x;
-        }
 
         Color color = {
             (unsigned char)(pixels[i][0] * 255 / 100),
@@ -319,269 +478,135 @@ static void draw_leds(void)
             255
         };
 
-        DrawCircleV(pos, radius * 2.0f,
-            Fade(color, 0.20f));
-
+        DrawCircleV(pos, radius * 2.0f, Fade(color, 0.20f));
         DrawCircleV(pos, radius, color);
     }
-
-    DrawText("9 RGB PIXELS", 350, 370, 16, GRAY);
 }
 
-static void draw_edge_sparkline(int x, int y, int width, int height)
-{
-    DrawText("EDGE QUEUE", x, y, 12, UI_MUTED);
+#endif
 
-    for (int i = 1; i < EDGE_QUEUE_SIZE; i++) {
-        float x1 = x + (float)(i - 1) / EDGE_QUEUE_SIZE * width;
-        float x2 = x + (float)i / EDGE_QUEUE_SIZE * width;
-
-        float v1 = edge_queue[i - 1] % height;
-        float v2 = edge_queue[i] % height;
-
-        DrawLine(x1, y + 20 + height - v1,
-            x2, y + 20 + height - v2,
-            UI_ACCENT);
-    }
-}
+/* Photograph-based GUI */
 
 void draw_ui(void)
 {
     int w = GetScreenWidth();
     int h = GetScreenHeight();
 
-    int margin = 24;
-    int gap = 16;
-
     BeginDrawing();
-    ClearBackground(UI_BG);
+    ClearBackground(BLACK);
 
-    // HEADER
-    DrawText("POCKET SCION", margin, 18, 27, UI_TEXT);
-    DrawText("GENERATIVE SYNTHESIZER",
-        margin, 50, 12, UI_MUTED);
+    /* Fit photograph while preserving aspect ratio. */
 
-    DrawLine(margin, 76, w - margin, 76, UI_BORDER);
+    float sx = (float)w / 1024.0f;
+    float sy = (float)h / 704.0f;
 
-    DrawText(synth.raw_mode ? "RAW OUTPUT" : "SYNTH ACTIVE",
-        w - 210, 28, 16,
-        synth.raw_mode ? UI_ORANGE : UI_GREEN);
+    synth_scale = fminf(sx, sy);
 
-    // PANEL GEOMETRY
-    int col = (w - margin * 2 - gap) / 2;
-    int left = margin;
-    int right = margin + col + gap;
-    int top = 96;
+    synth_offset.x = (w - 1024.0f * synth_scale) / 2.0f;
+    synth_offset.y = (h - 704.0f * synth_scale) / 2.0f;
 
-    // PATCH PANEL
-    ui_panel(left, top, col, 165, "PATCH");
+    if (synth_texture.id != 0) {
+        Rectangle source = {
+            0, 0,
+            (float)synth_texture.width,
+            (float)synth_texture.height
+        };
 
-    char text[80];
+        Rectangle destination = {
+            synth_offset.x,
+            synth_offset.y,
+            1024.0f * synth_scale,
+            704.0f * synth_scale
+        };
 
-    snprintf(text, sizeof(text), "BANK %u    PATCH %u",
-        synth.bank_index + 1,
-        synth.program_index + 1);
-
-    DrawText(text, left + 18, top + 55, 24, UI_TEXT);
-
-    if (ui_button(left + 18, top + 105, 125, 40,
-        "NEXT PATCH", false))
-    {
-        synth_next_mode(&synth);
-        show_program_state();
+        DrawTexturePro(
+            synth_texture,
+            source,
+            destination,
+            (Vector2) {
+            0, 0
+        },
+            0.0f,
+            WHITE
+        );
     }
 
-    if (ui_button(left + 153, top + 105, 125, 40,
-        "NEXT BANK", false))
-    {
-        synth_next_bank(&synth);
-        show_program_state();
-    }
+    /* VOLUME BUTTONS */
 
-    // PERFORMANCE PANEL
-    ui_panel(right, top, col, 165, "PERFORMANCE");
-
-    unsigned voices = 0;
-
-    for (unsigned i = 0; i < SYNTH_VOICE_COUNT; i++)
-        if (synth.notes[i].active)
-            voices++;
-
-    snprintf(text, sizeof(text), "VOICES   %u / %u",
-        voices, SYNTH_VOICE_COUNT);
-
-    DrawText(text, right + 18, top + 58, 20, UI_TEXT);
-
-    snprintf(text, sizeof(text), "NOTES PLAYED   %lu",
-        (unsigned long)synth.note_on_counter);
-
-    DrawText(text, right + 18, top + 95, 16, UI_MUTED);
-
-    // SYNTH CONTROLS
-    int controls_y = top + 185;
-
-    ui_panel(left, controls_y, col, 240, "SYNTH CONTROLS");
-
-    int bx = left + 18;
-    int by = controls_y + 58;
-
-    DrawText("SENSITIVITY", bx, by, 15, UI_MUTED);
-
-    snprintf(text, sizeof(text), "%u / 7",
-        synth.sensitivity_index);
-
-    DrawText(text, left + col - 90, by, 16, UI_TEXT);
-
-    if (ui_button(bx, by + 27, 65, 35, "-", false))
-        apply_control(CONTROL_SENSITIVITY_DOWN);
-
-    if (ui_button(bx + 75, by + 27, 65, 35, "+", false))
-        apply_control(CONTROL_SENSITIVITY_UP);
-
-    by += 83;
-
-    DrawText("VOLUME", bx, by, 15, UI_MUTED);
-
-    snprintf(text, sizeof(text), "%u / 11",
-        synth.volume_index);
-
-    DrawText(text, left + col - 90, by, 16, UI_TEXT);
-
-    if (ui_button(bx, by + 27, 65, 35, "-", false))
-        apply_control(CONTROL_VOLUME_DOWN);
-
-    if (ui_button(bx + 75, by + 27, 65, 35, "+", false))
+    if (photo_button(605, 174, 15, UI_ORANGE))
         apply_control(CONTROL_VOLUME_UP);
 
-    // MUSICAL CONTROLS
-    ui_panel(right, controls_y, col, 240, "MUSICAL SETTINGS");
+    if (photo_button(605, 241, 15, UI_ORANGE))
+        apply_control(CONTROL_VOLUME_DOWN);
 
-    bx = right + 18;
-    by = controls_y + 58;
+    /* SENSITIVITY BUTTONS */
 
-    snprintf(text, sizeof(text), "ROOT NOTE   %u",
-        synth.root_note);
+    if (photo_button(960, 174, 15, UI_GREEN))
+        apply_control(CONTROL_SENSITIVITY_UP);
 
-    DrawText(text, bx, by, 15, UI_TEXT);
+    if (photo_button(960, 241, 15, UI_GREEN))
+        apply_control(CONTROL_SENSITIVITY_DOWN);
 
-    if (ui_button(bx, by + 27, 65, 35, "-", false))
-        apply_control(CONTROL_ROOT_DOWN);
+    /* INSTRUMENT MODE */
 
-    if (ui_button(bx + 75, by + 27, 65, 35, "+", false))
-        apply_control(CONTROL_ROOT_UP);
+    if (photo_button(929, 392, 15, UI_ACCENT))
+        apply_control(CONTROL_MODE);
 
-    by += 83;
+    /* RAW OUTPUT BUTTON - moved higher */
 
-    snprintf(text, sizeof(text), "DURATION   %u / 7",
-        synth.duration_index);
+    Vector2 raw_pos = image_to_screen(850, 485);
 
-    DrawText(text, bx, by, 15, UI_TEXT);
-
-    if (ui_button(bx, by + 27, 65, 35, "-", false))
-        apply_control(CONTROL_DURATION_DOWN);
-
-    if (ui_button(bx + 75, by + 27, 65, 35, "+", false))
-        apply_control(CONTROL_DURATION_UP);
-
-    // MODES
-    int modes_y = controls_y + 260;
-
-    ui_panel(left, modes_y, w - margin * 2, 115,
-        "MODES");
-
-    int mw = (w - margin * 2 - 72) / 4;
-
-    if (ui_button(left + 18, modes_y + 55, mw, 40,
-        synth.pitch_bend_enabled ? "PITCH BEND ON" : "PITCH BEND OFF",
-        synth.pitch_bend_enabled != 0))
-    {
-        apply_control(CONTROL_PITCH_BEND_TOGGLE);
-    }
-
-    if (ui_button(left + 36 + mw, modes_y + 55, mw, 40,
-        synth.midi_multichannel ? "MULTI MIDI" : "SINGLE MIDI",
-        synth.midi_multichannel != 0))
-    {
-        apply_control(CONTROL_MIDI_MODE_TOGGLE);
-    }
-
-    if (ui_button(left + 54 + mw * 2, modes_y + 55, mw, 40,
-        synth.raw_mode ? "RAW ON" : "RAW OFF",
-        synth.raw_mode != 0))
+    if (photo_button(850, 485, 22,
+        synth.raw_mode ? UI_ORANGE : UI_ACCENT))
     {
         apply_control(CONTROL_RAW_MODE_TOGGLE);
     }
 
-    if (ui_button(left + 72 + mw * 3, modes_y + 55, mw, 40,
-        "RESET DISPLAY", false))
-    {
-        show_program_state();
-    }
-
-    // SENSOR MONITOR
-    int sensor_y = modes_y + 135;
-
-    ui_panel(left, sensor_y, w - margin * 2, 260,
-        "LIVE SENSOR");
-
-    DrawText("MANUAL SENSOR INPUT",
-        left + 30, sensor_y + 55, 15, UI_MUTED);
-
-    float manual_sensor = draw_sensor_slider(
-        left + 100,
-        sensor_y + 90,
-        40,
-        155
+    DrawText(
+        synth.raw_mode ? "RAW OUTPUT ON" : "RAW OUTPUT",
+        (int)(raw_pos.x - 55 * synth_scale),
+        (int)(raw_pos.y + 28 * synth_scale),
+        image_coord(12),
+        synth.raw_mode ? UI_ORANGE : UI_TEXT
     );
 
-    if (manual_sensor > 0 && (int32_t)(manual_sensor * 100.0f) % 2 == 0) {
-        sensor_gpio_irq_emu();
-    }
-
-    DrawText(TextFormat("INPUT: %d%%",
-        (int)(manual_sensor * 100)),
-        left + 30, sensor_y + 65, 18, UI_TEXT);
-
-    ui_value(left + 220, sensor_y + 75,
-        "EXPRESSION",
-        (unsigned)(synth.sensor_expression * 100.0f),
-        100, UI_GREEN);
-
-    ui_value(left + 460, sensor_y + 75,
-        "PROXIMITY",
-        (unsigned)(synth.sensor_proximity * 100.0f),
-        100, UI_ACCENT);
-
-    // RHYTHM
-    int rhythm_y = sensor_y + 280;
-
-    ui_panel(left, rhythm_y, w - margin * 2, 105,
-        "EUCLIDEAN RHYTHM");
-
-    for (int lane = 0; lane < 3; lane++)
-    {
-        int x = left + 30 + lane * 220;
-
-        snprintf(text, sizeof(text), "LANE %d", lane + 1);
-
-        DrawText(text, x, rhythm_y + 53, 14, UI_MUTED);
-
-        snprintf(text, sizeof(text), "%u / %u",
-            synth.euclid_pulses[lane],
-            synth.euclid_steps[lane]);
-
-        DrawText(text, x + 85, rhythm_y + 51,
-            17, UI_TEXT);
-    }
+    /* RGB LEDS - moved up and left */
 
     draw_leds();
 
-    draw_edge_sparkline(30, 850, 500, 60);
+    /* SENSOR GRAPH - moved lower */
+
+    draw_sensor_graph();
+
+    /* SENSOR SLIDER - moved lower */
+
+    Vector2 slider_pos = image_to_screen(105, 575);
+
+    float manual_sensor = draw_sensor_slider(
+        (int)slider_pos.x,
+        (int)slider_pos.y,
+        image_coord(40),
+        image_coord(115)
+    );
 
     DrawText(
-        TextFormat("INTERVAL COUNT: %u", (unsigned)interval_count),
-        margin, h - 24, 11, UI_MUTED
+        TextFormat("MANUAL INPUT %d%%",
+            (int)(manual_sensor * 100)),
+        (int)(slider_pos.x + 35 * synth_scale),
+        (int)(slider_pos.y + 10 * synth_scale),
+        image_coord(12),
+        UI_ACCENT
     );
+
+    if (manual_sensor > 0 &&
+        (int32_t)(manual_sensor * 100.0f) % 2 == 0)
+    {
+        sensor_gpio_irq_emu();
+    }
+
+    /* SHIFT INDICATOR - moved higher */
+
+    draw_multipress_indicator();
 
     EndDrawing();
 }
@@ -606,8 +631,10 @@ int main(void) {
 #ifdef EMU
     if (Pa_Initialize() != paNoError)
         paerror("init");
-    //		wavfile = fopen("out.wav", "wb");
-    err = Pa_OpenDefaultStream(&stream, 0, 2, paInt16, SYNTH_SAMPLE_RATE , AUDIO_FRAMES_PER_BUFFER, pacb, NULL);
+
+    //      wavfile = fopen("out.wav", "wb");
+    err = Pa_OpenDefaultStream(&stream, 0, 2, paInt16,
+        SYNTH_SAMPLE_RATE, AUDIO_FRAMES_PER_BUFFER, pacb, NULL);
 
     err = Pa_StartStream(stream);
     if (err != paNoError)
@@ -615,8 +642,18 @@ int main(void) {
 
     InitWindow(1100, 1100, "Pocket Scion Synth");
     SetTargetFPS(60);
-#endif
 
+    /* Load photograph */
+
+    synth_texture = LoadTexture("./../../../assets/pocket_scion.png");
+
+    if (synth_texture.id == 0) {
+        printf("WARNING: Could not load assets/pocket_scion.png\n");
+    }
+    else {
+        SetTextureFilter(synth_texture, TEXTURE_FILTER_BILINEAR);
+    }
+#endif
 
     for (;;) {
         midi_service();
@@ -656,13 +693,13 @@ int main(void) {
             if (synth.ratchets[i].active) ++pending_ratchets;
         }
         status_rgb_service(synth_program_id(&synth),
-                           synth.pitch_bend_enabled != 0u,
-                           synth.raw_mode != 0u,
-                           synth.sensor_expression, synth.sensor_proximity,
-                           active_voices, rhythm_density, pending_ratchets,
-                           synth.note_on_counter,
-                           synth.ratchet_fire_counter,
-                           synth.visual_amp_envelope, synth.visual_lfo);
+            synth.pitch_bend_enabled != 0u,
+            synth.raw_mode != 0u,
+            synth.sensor_expression, synth.sensor_proximity,
+            active_voices, rhythm_density, pending_ratchets,
+            synth.note_on_counter,
+            synth.ratchet_fire_counter,
+            synth.visual_amp_envelope, synth.visual_lfo);
 
 #ifndef EMU
         tight_loop_contents();
@@ -670,8 +707,11 @@ int main(void) {
 
         if (WindowShouldClose())
         {
+            if (synth_texture.id != 0)
+                UnloadTexture(synth_texture);
+
             CloseWindow();
-            return;
+            return 0;
         }
 
         draw_ui();
