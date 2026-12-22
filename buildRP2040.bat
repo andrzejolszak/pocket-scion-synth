@@ -1,4 +1,4 @@
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSCION_WINDOWS_BUILD=OFF
 cmake --build build --clean-first
 copy .\build\pocket_scion_synth.uf2 .\pocket_scion_synth.uf2
 

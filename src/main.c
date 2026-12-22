@@ -681,7 +681,7 @@ int main(void) {
 
     /* Load photograph */
 
-    synth_texture = LoadTexture("./../../../assets/pocket_scion.png");
+    synth_texture = LoadTexture("./../../..//../assets/pocket_scion.png");
 
     if (synth_texture.id == 0) {
         printf("WARNING: Could not load assets/pocket_scion.png\n");
