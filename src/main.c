@@ -450,29 +450,28 @@ static float draw_sensor_slider(int x, int y, int width, int height)
 
 #define LED_COUNT 9
 
+/* RGB LEDs - vertical arrangement */
+
+#define LED_COUNT 9
+
 static void draw_leds(void)
 {
-    uint8_t pixels[9][3];
+    uint8_t pixels[LED_COUNT][3];
 
     status_rgb_get_pixels(pixels);
 
     const float spacing = 30.0f * synth_scale;
     const float radius = 9.0f * synth_scale;
 
-    /* Moved up and left. */
-    const Vector2 center = image_to_screen(365.0f, 275.0f);
+    /* Center of the vertical LED column */
+    const Vector2 center = image_to_screen(270.0f, 220.0f);
 
-    for (int i = 0; i < 9; ++i) {
-        int distance = abs(i - 4);
+    for (int i = 0; i < LED_COUNT; ++i) {
 
         Vector2 pos = {
-            center.x + (i < 4 ? -1.0f : 1.0f)
-                         * distance * spacing,
-            center.y
+            center.x,
+            center.y + (i - 4) * spacing
         };
-
-        if (i == 4)
-            pos.x = center.x;
 
         Color color = {
             (unsigned char)(pixels[i][0] * 255 / 100),
@@ -481,8 +480,27 @@ static void draw_leds(void)
             255
         };
 
-        DrawCircleV(pos, radius * 2.0f, Fade(color, 0.20f));
-        DrawCircleV(pos, radius, color);
+        /* LED glow */
+        DrawCircleV(
+            pos,
+            radius * 2.0f,
+            Fade(color, 0.20f)
+        );
+
+        /* LED body */
+        DrawCircleV(
+            pos,
+            radius,
+            color
+        );
+
+        /* Subtle outline */
+        DrawCircleLines(
+            (int)pos.x,
+            (int)pos.y,
+            radius,
+            Fade(WHITE, 0.25f)
+        );
     }
 }
 
@@ -555,9 +573,9 @@ void draw_ui(void)
 
     /* RAW OUTPUT BUTTON - moved higher */
 
-    Vector2 raw_pos = image_to_screen(850, 485);
+    Vector2 raw_pos = image_to_screen(650, 355);
 
-    if (photo_button(850, 485, 22,
+    if (photo_button(650, 355, 22,
         ssynth.raw_mode ? UI_ORANGE : UI_ACCENT))
     {
         apply_control(CONTROL_RAW_MODE_TOGGLE);
