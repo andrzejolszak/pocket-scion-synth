@@ -123,3 +123,8 @@ endif()
 pico_enable_stdio_usb(pocket_scion_synth 0)
 pico_enable_stdio_uart(pocket_scion_synth 0)
 pico_add_extra_outputs(pocket_scion_synth)
+
+target_link_options(pocket_scion_synth PRIVATE
+    "-Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/pocket_scion_synth.map"
+    "-Wl,--print-memory-usage"
+)
