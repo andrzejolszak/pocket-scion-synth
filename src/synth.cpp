@@ -4,27 +4,36 @@
 #include <cstdint>
 #include <cstring>
 
+
 #include "midi_uart.h"
 
 #ifndef EMU
 #include "pico/multicore.h"
 #include "pico/platform.h"
+
+extern "C" {
+#include "amy.h"
+}
+#else
+extern "C" {
+#include "amy.h"
+}
 #endif
 
 #include "raw_capture.h"
 
-#include <faust/dsp/dsp.h>
-#include "faust_osc.h"
+//#include <faust/dsp/dsp.h>
+//#include "faust_osc.h"
+//static FAUSTFLOAT faust_outputL[256];
+//static FAUSTFLOAT faust_outputR[256];
+//ScionFaustOsc faust_osc;
 
 // PRA32-U uses Arduino's boolean alias in its otherwise portable DSP headers.
-using boolean = bool;
-uint8_t g_midi_ch = 0;
-#define PRA32_U_USE_2_CORES_FOR_SIGNAL_PROCESSING
-#include "pra32-u-constants.h"
+//using boolean = bool;
+// uint8_t g_midi_ch = 0;
+//#define PRA32_U_USE_2_CORES_FOR_SIGNAL_PROCESSING
+//#include "pra32-u-constants.h"
 // #include "pra32-u-synth.h"
-
-static FAUSTFLOAT faust_outputL[256];
-static FAUSTFLOAT faust_outputR[256];
 
 namespace {
 
@@ -32,7 +41,6 @@ namespace {
 // chorus and stereo/ping-pong delay are enabled again after timing validation.
 // PRA32_U_Synth<false> engine;
 
-ScionFaustOsc faust_osc;
 
 constexpr float sensitivity_values[] = {
     2.0f, 2.5f, 3.0f, 3.5f, 4.0f, 5.0f, 6.5f, 8.0f
@@ -134,7 +142,7 @@ static_assert(sizeof(scene_bpm) / sizeof(scene_bpm[0]) == scene_count);
 static_assert(sizeof(euclid_lengths) / sizeof(euclid_lengths[0]) == scene_count);
 static_assert(sizeof(melodic_motifs) / sizeof(melodic_motifs[0]) == scene_count);
 
-uint32_t random_u32(synth_t *synth) {
+uint32_t random_u32(ssynth_t *synth) {
     uint32_t x = synth->random_state;
     x ^= x << 13;
     x ^= x >> 17;
@@ -227,19 +235,19 @@ void core1_entry
     }
 }
 
-int allocate_note_slot(synth_t *synth) {
+int allocate_note_slot(ssynth_t *synth) {
     for (unsigned i = 0; i < SYNTH_VOICE_COUNT; ++i) {
         if (!synth->notes[i].active) return static_cast<int>(i);
     }
     return -1;
 }
 
-uint8_t midi_channel_for_lane(const synth_t *synth, unsigned lane) {
+uint8_t midi_channel_for_lane(const ssynth_t *synth, unsigned lane) {
     return synth->midi_multichannel ? static_cast<uint8_t>(lane % 3u) : 0u;
 }
 
 template <typename Function>
-void for_each_midi_channel(const synth_t *synth, Function function) {
+void for_each_midi_channel(const ssynth_t *synth, Function function) {
     unsigned count = synth->midi_multichannel ? 3u : 1u;
     for (unsigned channel = 0; channel < count; ++channel) {
         function(static_cast<uint8_t>(channel));
@@ -250,7 +258,7 @@ void for_each_midi_channel(const synth_t *synth, Function function) {
 
 extern "C" {
 
-void synth_init(synth_t *synth) {
+void synth_init(ssynth_t *synth) {
     std::memset(synth, 0, sizeof(*synth));
     synth->random_state = 0x51c10a7du;
     synth->rhythm_seed = 0x6d2b79f5u;
@@ -266,10 +274,10 @@ void synth_init(synth_t *synth) {
 #ifndef EMU
     // multicore_launch_core1(core1_entry);
 #endif
-    faust_osc.init(SYNTH_SAMPLE_RATE);
+    //faust_osc.init(SYNTH_SAMPLE_RATE);
 }
 
-void synth_set_sensitivity_step(synth_t *synth, int direction) {
+void synth_set_sensitivity_step(ssynth_t *synth, int direction) {
     int index = static_cast<int>(synth->sensitivity_index) + direction;
     constexpr int maximum = 7;
     if (index < 0) index = 0;
@@ -282,7 +290,7 @@ void synth_set_sensitivity_step(synth_t *synth, int direction) {
     });
 }
 
-void synth_set_volume_step(synth_t *synth, int direction) {
+void synth_set_volume_step(ssynth_t *synth, int direction) {
     int index = static_cast<int>(synth->volume_index) + direction;
     constexpr int maximum = 11;
     if (index < 0) index = 0;
@@ -296,7 +304,7 @@ void synth_set_volume_step(synth_t *synth, int direction) {
     });
 }
 
-void synth_set_duration_step(synth_t *synth, int direction) {
+void synth_set_duration_step(ssynth_t *synth, int direction) {
     int index = static_cast<int>(synth->duration_index) + direction;
     constexpr int maximum = 7;
     if (index < 0) index = 0;
@@ -309,7 +317,7 @@ void synth_set_duration_step(synth_t *synth, int direction) {
     });
 }
 
-void synth_set_root_step(synth_t *synth, int direction) {
+void synth_set_root_step(ssynth_t *synth, int direction) {
     int note = static_cast<int>(synth->root_note) + direction;
     if (note < 24) note = 24;
     if (note > 72) note = 72;
@@ -320,12 +328,12 @@ void synth_set_root_step(synth_t *synth, int direction) {
     });
 }
 
-uint8_t synth_program_id(const synth_t *synth) {
+uint8_t synth_program_id(const ssynth_t *synth) {
     return static_cast<uint8_t>(synth->bank_index * scene_count +
                                 synth->program_index);
 }
 
-void synth_sync_midi(const synth_t *synth) {
+void synth_sync_midi(const ssynth_t *synth) {
     if (synth->raw_mode) return;
     uint8_t id = synth_program_id(synth);
     for_each_midi_channel(synth, [synth, id](uint8_t channel) {
@@ -346,15 +354,15 @@ void synth_sync_midi(const synth_t *synth) {
     });
 }
 
-void synth_next_mode(synth_t *synth) {
+void synth_next_mode(ssynth_t *synth) {
 
 }
 
-void synth_next_bank(synth_t *synth) {
+void synth_next_bank(ssynth_t *synth) {
 
 }
 
-void synth_toggle_pitch_bend(synth_t *synth) {
+void synth_toggle_pitch_bend(ssynth_t *synth) {
     synth->pitch_bend_enabled ^= 1u;
     if (!synth->pitch_bend_enabled) {
 //        engine.pitch_bend(0, 64);
@@ -364,7 +372,7 @@ void synth_toggle_pitch_bend(synth_t *synth) {
     }
 }
 
-void synth_toggle_midi_mode(synth_t *synth) {
+void synth_toggle_midi_mode(ssynth_t *synth) {
 //    engine.control_change(ALL_NOTES_OFF, 0);
     if (!synth->raw_mode) for_each_midi_channel(synth, [](uint8_t channel) {
         midi_control_change(channel, 123, 0);
@@ -385,7 +393,7 @@ void synth_toggle_midi_mode(synth_t *synth) {
     synth_sync_midi(synth);
 }
 
-void synth_toggle_raw_mode(synth_t *synth) {
+void synth_toggle_raw_mode(ssynth_t *synth) {
     bool enabling = synth->raw_mode == 0u;
     if (enabling) midi_discard_pending();
 //    engine.control_change(ALL_NOTES_OFF, 0);
@@ -413,11 +421,11 @@ void synth_toggle_raw_mode(synth_t *synth) {
     if (!enabling) synth_sync_midi(synth);
 }
 
-float synth_sensitivity(const synth_t *synth) {
+float synth_sensitivity(const ssynth_t *synth) {
     return sensitivity_values[synth->sensitivity_index];
 }
 
-void synth_sensor_window(synth_t *synth, const sensor_stats_t *stats) {
+void synth_sensor_window(ssynth_t *synth, const sensor_stats_t *stats) {
     if (stats->range_fault) return;
 
     ++synth->sensor_window_counter;
@@ -448,7 +456,7 @@ void __not_in_flash_func(synth_render)
 #else
 void synth_render
 #endif
-    (synth_t *synth, uint32_t *stereo_frames, uint32_t frame_count) {
+    (ssynth_t *synth, uint32_t *stereo_frames, uint32_t frame_count) {
     if (synth->raw_mode) {
         bool captured = raw_capture_copy_latest(stereo_frames, frame_count);
         for (uint32_t frame = 0; frame < frame_count; ++frame) {
@@ -476,23 +484,35 @@ void synth_render
 
     synth->frame++;
 
-    FAUSTFLOAT* outputs[2] = { faust_outputL, faust_outputR };
-    faust_osc.compute(static_cast<int>(frame_count), outputs, outputs);
-
     int16_t* output = (int16_t*)stereo_frames;
+
+    output_sample_type* buffer = amy_simple_fill_buffer();
+    // memcpy(output, buffer, 512);
     for (uint32_t frame = 0; frame < frame_count; ++frame) {
-        FAUSTFLOAT sampleL = faust_outputL[frame];
-        FAUSTFLOAT sampleR = faust_outputR[frame];
-
-        int16_t scaledL = scale_sample(float_to_uint16(sampleL), synth->master_gain_q15);
-        int16_t scaledR = scale_sample(float_to_uint16(sampleL), synth->master_gain_q15);
-
-        output[frame * 2] = scaledR;
-        output[frame * 2 + 1] = 0;
+        int16_t scaledL = scale_sample(buffer[frame * 2], synth->master_gain_q15);
+        int16_t scaledR = scale_sample(buffer[frame * 2 + 1], synth->master_gain_q15);
+    
+        output[frame * 2] = scaledL;
+        output[frame * 2 + 1] = scaledR;
     }
+
+    // FAUSTFLOAT* outputs[2] = { faust_outputL, faust_outputR };
+    // faust_osc.compute(static_cast<int>(frame_count), outputs, outputs);
+    // 
+    // int16_t* output = (int16_t*)stereo_frames;
+    // for (uint32_t frame = 0; frame < frame_count; ++frame) {
+    //     FAUSTFLOAT sampleL = faust_outputL[frame];
+    //     FAUSTFLOAT sampleR = faust_outputR[frame];
+    // 
+    //     int16_t scaledL = scale_sample(float_to_uint16(sampleL), synth->master_gain_q15);
+    //     int16_t scaledR = scale_sample(float_to_uint16(sampleL), synth->master_gain_q15);
+    // 
+    //     output[frame * 2] = scaledR;
+    //     output[frame * 2 + 1] = 0;
+    // }
 }
 
-void synth_service(synth_t *synth) {
+void synth_service(ssynth_t *synth) {
     if (synth->raw_mode) return;
     for (unsigned i = 0; i < SYNTH_VOICE_COUNT; ++i) {
         synth_note_t &note = synth->notes[i];

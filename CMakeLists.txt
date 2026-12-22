@@ -20,6 +20,38 @@ set(CMAKE_CXX_STANDARD 17)
 
 pico_sdk_init()
 
+set(AMY_SRC_DIR "src/amy/src")
+
+set(AMY_SOURCES
+    ${AMY_SRC_DIR}/algorithms.c
+    ${AMY_SRC_DIR}/amy.c
+    ${AMY_SRC_DIR}/envelope.c
+    ${AMY_SRC_DIR}/parse.c
+    ${AMY_SRC_DIR}/filters.c
+    ${AMY_SRC_DIR}/oscillators.c
+    ${AMY_SRC_DIR}/pcm.c
+    ${AMY_SRC_DIR}/interp_partials.c
+    ${AMY_SRC_DIR}/custom.c
+    ${AMY_SRC_DIR}/delay.c
+    ${AMY_SRC_DIR}/log2_exp2.c
+    ${AMY_SRC_DIR}/patches.c
+    ${AMY_SRC_DIR}/transfer.c
+    ${AMY_SRC_DIR}/sequencer.c
+    ${AMY_SRC_DIR}/cv_trigger.c
+    ${AMY_SRC_DIR}/instrument.c
+    ${AMY_SRC_DIR}/note_output.c
+    ${AMY_SRC_DIR}/amy_midi.c
+    ${AMY_SRC_DIR}/api.c
+    ${AMY_SRC_DIR}/midi_mappings.c
+    ${AMY_SRC_DIR}/i2s.c
+)
+
+if (MSVC)
+    set(AMY_SOURCES
+        ${AMY_SOURCES}
+        ${AMY_SRC_DIR}/libminiaudio-audio.c)
+endif()
+
 add_executable(pocket_scion_synth
     src/faust_osc.h
     src/main.c
@@ -35,7 +67,8 @@ add_executable(pocket_scion_synth
     src/pra32-u-constants.h
     src/dsp.h
     src/oscillators.h
-    src/wavetables.h)
+    src/wavetables.h
+    ${AMY_SOURCES})
 
 pico_set_program_name(pocket_scion_synth "Pocket SCION FAUST")
 pico_set_program_version(pocket_scion_synth "2.3.0")
@@ -52,7 +85,7 @@ pico_generate_pio_header(pocket_scion_synth
 target_include_directories(pocket_scion_synth PRIVATE
     "C:/Program Files/Faust/include"
 )
-target_include_directories(pocket_scion_synth PRIVATE src)
+target_include_directories(pocket_scion_synth PRIVATE src src/amy/src)
 
 if (MSVC)
     target_include_directories(pocket_scion_synth PRIVATE src/portaudio/include src/raylib/include)
@@ -68,9 +101,13 @@ else()
     target_compile_options(pocket_scion_synth PRIVATE
         -Wall -Wextra -Wshadow -Wconversion
     )
-    target_compile_definitions(pocket_scion_synth PRIVATE SCION_RGB_OUTPUT_ENABLED=1)
+    target_compile_definitions(pocket_scion_synth PRIVATE 
+        SCION_RGB_OUTPUT_ENABLED=1
+        PICO_ON_DEVICE=1
+        PICO_RP2040=1)
     target_link_libraries(pocket_scion_synth PRIVATE
         pico_stdlib
+        pico_rand
         hardware_clocks
         hardware_dma
         hardware_gpio

@@ -3,12 +3,16 @@
 
 #ifndef EMU
 #include "audio_i2s.h"
+
+#include "amy.h"
+
 #else
 #include <stdio.h>
 #include <stdlib.h>
 #include <portaudio.h>
 #include <math.h>
 #define AUDIO_FRAMES_PER_BUFFER 256u
+#include "amy.h"
 #endif
 
 #include "controls.h"
@@ -28,14 +32,13 @@
 #include "status_rgb.h"
 #include "synth.h"
 
-static synth_t synth;
+static ssynth_t ssynth;
 static bool usb_midi_was_mounted;
 
 #ifdef EMU
 
 #include "raylib.h"
 #pragma comment(lib, "winmm.lib")
-
 static PaStream* stream;
 static PaError err;
 
@@ -59,76 +62,76 @@ int pacb(const void* input,
     if (frameCount > 256)
         return paAbort;
 
-    synth_render(&synth, output, frameCount);
+    synth_render(&ssynth, output, frameCount);
     return paContinue;
 }
 #endif
 
 static void show_program_state(void) {
-    if (synth.raw_mode) {
+    if (ssynth.raw_mode) {
         status_rgb_show_raw_mode();
     }
     else {
-        status_rgb_show_program(synth_program_id(&synth),
-            synth.pitch_bend_enabled != 0u);
+        status_rgb_show_program(synth_program_id(&ssynth),
+            ssynth.pitch_bend_enabled != 0u);
     }
 }
 
 static void apply_control(control_event_t event) {
     switch (event) {
     case CONTROL_SENSITIVITY_DOWN:
-        synth_set_sensitivity_step(&synth, -1);
-        status_rgb_show_level(STATUS_RGB_GREEN, synth.sensitivity_index, 7);
+        synth_set_sensitivity_step(&ssynth, -1);
+        status_rgb_show_level(STATUS_RGB_GREEN, ssynth.sensitivity_index, 7);
         break;
     case CONTROL_SENSITIVITY_UP:
-        synth_set_sensitivity_step(&synth, 1);
-        status_rgb_show_level(STATUS_RGB_GREEN, synth.sensitivity_index, 7);
+        synth_set_sensitivity_step(&ssynth, 1);
+        status_rgb_show_level(STATUS_RGB_GREEN, ssynth.sensitivity_index, 7);
         break;
     case CONTROL_MODE:
-        synth_next_mode(&synth);
+        synth_next_mode(&ssynth);
         show_program_state();
         break;
     case CONTROL_BANK_NEXT:
-        synth_next_bank(&synth);
+        synth_next_bank(&ssynth);
         show_program_state();
         break;
     case CONTROL_PITCH_BEND_TOGGLE:
-        synth_toggle_pitch_bend(&synth);
+        synth_toggle_pitch_bend(&ssynth);
         show_program_state();
         break;
     case CONTROL_MIDI_MODE_TOGGLE:
-        synth_toggle_midi_mode(&synth);
-        status_rgb_show_midi_mode(synth.midi_multichannel != 0u);
+        synth_toggle_midi_mode(&ssynth);
+        status_rgb_show_midi_mode(ssynth.midi_multichannel != 0u);
         break;
     case CONTROL_RAW_MODE_TOGGLE:
-        synth_toggle_raw_mode(&synth);
+        synth_toggle_raw_mode(&ssynth);
         show_program_state();
         break;
     case CONTROL_VOLUME_DOWN:
-        synth_set_volume_step(&synth, -1);
-        status_rgb_show_level(STATUS_RGB_YELLOW, synth.volume_index, 11);
+        synth_set_volume_step(&ssynth, -1);
+        status_rgb_show_level(STATUS_RGB_YELLOW, ssynth.volume_index, 11);
         break;
     case CONTROL_VOLUME_UP:
-        synth_set_volume_step(&synth, 1);
-        status_rgb_show_level(STATUS_RGB_YELLOW, synth.volume_index, 11);
+        synth_set_volume_step(&ssynth, 1);
+        status_rgb_show_level(STATUS_RGB_YELLOW, ssynth.volume_index, 11);
         break;
     case CONTROL_DURATION_DOWN:
-        synth_set_duration_step(&synth, -1);
-        status_rgb_show_level(STATUS_RGB_CYAN, synth.duration_index, 7);
+        synth_set_duration_step(&ssynth, -1);
+        status_rgb_show_level(STATUS_RGB_CYAN, ssynth.duration_index, 7);
         break;
     case CONTROL_DURATION_UP:
-        synth_set_duration_step(&synth, 1);
-        status_rgb_show_level(STATUS_RGB_CYAN, synth.duration_index, 7);
+        synth_set_duration_step(&ssynth, 1);
+        status_rgb_show_level(STATUS_RGB_CYAN, ssynth.duration_index, 7);
         break;
     case CONTROL_ROOT_DOWN:
-        synth_set_root_step(&synth, -1);
+        synth_set_root_step(&ssynth, -1);
         status_rgb_show_level(STATUS_RGB_PURPLE,
-            (uint8_t)(synth.root_note - 24u), 48);
+            (uint8_t)(ssynth.root_note - 24u), 48);
         break;
     case CONTROL_ROOT_UP:
-        synth_set_root_step(&synth, 1);
+        synth_set_root_step(&ssynth, 1);
         status_rgb_show_level(STATUS_RGB_PURPLE,
-            (uint8_t)(synth.root_note - 24u), 48);
+            (uint8_t)(ssynth.root_note - 24u), 48);
         break;
     default:
         break;
@@ -222,10 +225,10 @@ static void draw_sensor_graph(void)
     float height = 65 * synth_scale;
 
     sensor_expression_history[sensor_graph_index] =
-        synth.sensor_expression;
+        ssynth.sensor_expression;
 
     sensor_proximity_history[sensor_graph_index] =
-        synth.sensor_proximity;
+        ssynth.sensor_proximity;
 
     sensor_graph_index =
         (sensor_graph_index + 1) % SENSOR_GRAPH_SAMPLES;
@@ -483,8 +486,6 @@ static void draw_leds(void)
     }
 }
 
-#endif
-
 /* Photograph-based GUI */
 
 void draw_ui(void)
@@ -557,17 +558,17 @@ void draw_ui(void)
     Vector2 raw_pos = image_to_screen(850, 485);
 
     if (photo_button(850, 485, 22,
-        synth.raw_mode ? UI_ORANGE : UI_ACCENT))
+        ssynth.raw_mode ? UI_ORANGE : UI_ACCENT))
     {
         apply_control(CONTROL_RAW_MODE_TOGGLE);
     }
 
     DrawText(
-        synth.raw_mode ? "RAW OUTPUT ON" : "RAW OUTPUT",
+        ssynth.raw_mode ? "RAW OUTPUT ON" : "RAW OUTPUT",
         (int)(raw_pos.x - 55 * synth_scale),
         (int)(raw_pos.y + 28 * synth_scale),
         image_coord(12),
-        synth.raw_mode ? UI_ORANGE : UI_TEXT
+        ssynth.raw_mode ? UI_ORANGE : UI_TEXT
     );
 
     /* RGB LEDS - moved up and left */
@@ -611,15 +612,16 @@ void draw_ui(void)
     EndDrawing();
 }
 
+#endif
 
 int main(void) {
 #ifndef EMU
     set_sys_clock_khz(153600u, true);
 #endif
-    synth_init(&synth);
+    synth_init(&ssynth);
     controls_init();
     midi_uart_init();
-    synth_sync_midi(&synth);
+    synth_sync_midi(&ssynth);
     sensor_init();
 #ifndef EMU
     audio_i2s_init();
@@ -627,6 +629,22 @@ int main(void) {
     raw_capture_init();
     status_rgb_init();
     show_program_state();
+
+    // AMY setup
+    amy_config_t config = amy_default_config();
+    config.audio = AMY_AUDIO_IS_NONE;
+    config.midi = AMY_MIDI_IS_NONE;
+    amy_start(config);
+
+    // Configure oscillator 0
+    amy_event e = amy_default_event();
+
+    e.osc = 0;
+    e.wave = SINE;
+    e.freq_coefs[COEF_CONST] = 440.0f;
+    e.velocity = 1.0f;
+
+    amy_add_event(&e);
 
 #ifdef EMU
     if (Pa_Initialize() != paNoError)
@@ -659,47 +677,47 @@ int main(void) {
         midi_service();
         bool usb_midi_is_mounted = midi_usb_mounted();
         if (usb_midi_is_mounted && !usb_midi_was_mounted) {
-            synth_sync_midi(&synth);
+            synth_sync_midi(&ssynth);
         }
         usb_midi_was_mounted = usb_midi_is_mounted;
 
 #ifndef EMU
         uint32_t *audio_frames;
         if (audio_i2s_take_buffer(&audio_frames)) {
-            synth_render(&synth, audio_frames, AUDIO_FRAMES_PER_BUFFER);
+            synth_render(&ssynth, audio_frames, AUDIO_FRAMES_PER_BUFFER);
             audio_i2s_submit_buffer(audio_frames);
             continue;
         }
 #endif
         sensor_service();
-        synth_service(&synth);
+        synth_service(&ssynth);
         apply_control(controls_poll());
 
         sensor_stats_t stats;
-        if (sensor_take_window(&stats, synth_sensitivity(&synth))) {
-            synth_sensor_window(&synth, &stats);
+        if (sensor_take_window(&stats, synth_sensitivity(&ssynth))) {
+            synth_sensor_window(&ssynth, &stats);
         }
 
         uint8_t active_voices = 0;
         for (unsigned i = 0; i < SYNTH_VOICE_COUNT; ++i) {
-            if (synth.notes[i].active) ++active_voices;
+            if (ssynth.notes[i].active) ++active_voices;
         }
         uint8_t rhythm_density = 0;
         for (unsigned i = 0; i < 3u; ++i) {
-            rhythm_density = (uint8_t)(rhythm_density + synth.euclid_pulses[i]);
+            rhythm_density = (uint8_t)(rhythm_density + ssynth.euclid_pulses[i]);
         }
         uint8_t pending_ratchets = 0;
         for (unsigned i = 0; i < SYNTH_RATCHET_EVENT_COUNT; ++i) {
-            if (synth.ratchets[i].active) ++pending_ratchets;
+            if (ssynth.ratchets[i].active) ++pending_ratchets;
         }
-        status_rgb_service(synth_program_id(&synth),
-            synth.pitch_bend_enabled != 0u,
-            synth.raw_mode != 0u,
-            synth.sensor_expression, synth.sensor_proximity,
+        status_rgb_service(synth_program_id(&ssynth),
+            ssynth.pitch_bend_enabled != 0u,
+            ssynth.raw_mode != 0u,
+            ssynth.sensor_expression, ssynth.sensor_proximity,
             active_voices, rhythm_density, pending_ratchets,
-            synth.note_on_counter,
-            synth.ratchet_fire_counter,
-            synth.visual_amp_envelope, synth.visual_lfo);
+            ssynth.note_on_counter,
+            ssynth.ratchet_fire_counter,
+            ssynth.visual_amp_envelope, ssynth.visual_lfo);
 
 #ifndef EMU
         tight_loop_contents();
@@ -710,6 +728,7 @@ int main(void) {
             if (synth_texture.id != 0)
                 UnloadTexture(synth_texture);
 
+            amy_stop();
             CloseWindow();
             return 0;
         }
@@ -717,4 +736,6 @@ int main(void) {
         draw_ui();
 #endif
     }
+
+    amy_stop();
 }

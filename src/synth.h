@@ -62,29 +62,29 @@ typedef struct synth {
     float previous_mean_us;
     uint32_t frame;
     uint32_t random_state2;
-} synth_t;
+} ssynth_t;
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void synth_init(synth_t *synth);
-void synth_startup_chord(synth_t *synth);
-void synth_set_sensitivity_step(synth_t *synth, int direction);
-void synth_set_volume_step(synth_t *synth, int direction);
-void synth_set_duration_step(synth_t *synth, int direction);
-void synth_set_root_step(synth_t *synth, int direction);
-void synth_next_mode(synth_t *synth);
-void synth_next_bank(synth_t *synth);
-void synth_toggle_pitch_bend(synth_t *synth);
-void synth_toggle_midi_mode(synth_t *synth);
-void synth_toggle_raw_mode(synth_t *synth);
-void synth_sync_midi(const synth_t *synth);
-uint8_t synth_program_id(const synth_t *synth);
-float synth_sensitivity(const synth_t *synth);
-void synth_sensor_window(synth_t *synth, const sensor_stats_t *stats);
-void synth_render(synth_t *synth, uint32_t *stereo_frames, uint32_t frame_count);
-void synth_service(synth_t *synth);
+void synth_init(ssynth_t *synth);
+void synth_startup_chord(ssynth_t *synth);
+void synth_set_sensitivity_step(ssynth_t *synth, int direction);
+void synth_set_volume_step(ssynth_t *synth, int direction);
+void synth_set_duration_step(ssynth_t *synth, int direction);
+void synth_set_root_step(ssynth_t *synth, int direction);
+void synth_next_mode(ssynth_t *synth);
+void synth_next_bank(ssynth_t *synth);
+void synth_toggle_pitch_bend(ssynth_t *synth);
+void synth_toggle_midi_mode(ssynth_t *synth);
+void synth_toggle_raw_mode(ssynth_t *synth);
+void synth_sync_midi(const ssynth_t *synth);
+uint8_t synth_program_id(const ssynth_t *synth);
+float synth_sensitivity(const ssynth_t *synth);
+void synth_sensor_window(ssynth_t *synth, const sensor_stats_t *stats);
+void synth_render(ssynth_t *synth, uint32_t *stereo_frames, uint32_t frame_count);
+void synth_service(ssynth_t *synth);
 
 #ifdef __cplusplus
 }
