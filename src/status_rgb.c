@@ -41,8 +41,6 @@ static bool frame_sent;
 static uint32_t overlay_until_us;
 static uint32_t next_frame_us;
 static uint32_t last_note_on_counter;
-static uint32_t last_ratchet_fire_counter;
-static uint8_t ratchet_flash_frames;
 static uint8_t latched_highest_ring;
 static bool animation_counters_initialized;
 
@@ -137,9 +135,9 @@ static rgb_t intensify_colour(rgb_t colour) {
 void status_rgb_get_pixels(uint8_t output[9][3])
 {
     for (unsigned i = 0; i < RGB_LED_COUNT; ++i) {
-        output[i][0] = pixels[i].red;
-        output[i][1] = pixels[i].green;
-        output[i][2] = pixels[i].blue;
+        output[i][0] = last_sent_pixels[i].red;
+        output[i][1] = last_sent_pixels[i].green;
+        output[i][2] = last_sent_pixels[i].blue;
     }
 }
 
@@ -276,7 +274,6 @@ void status_rgb_service(uint8_t program, bool pitch_bend_enabled, bool raw_mode,
 
     if (!animation_counters_initialized) {
         last_note_on_counter = note_on_counter;
-        last_ratchet_fire_counter = ratchet_fire_counter;
         animation_counters_initialized = true;
     }
 
@@ -343,20 +340,6 @@ void status_rgb_service(uint8_t program, bool pitch_bend_enabled, bool raw_mode,
         pixels[pixel] = scale_colour(live_colour, level);
     }
 
-    // White is reserved for actual ratchet firings, not queued ratchets.
-    if (ratchet_fire_counter != last_ratchet_fire_counter) {
-        last_ratchet_fire_counter = ratchet_fire_counter;
-        ratchet_flash_frames = 2u;
-    }
-    if (ratchet_flash_frames > 0u) {
-        unsigned flash_ring = voice_count == 0u ? 0u : highest_ring;
-        unsigned flash_pixel = ((now / RGB_FRAME_PERIOD_US) & 1u) != 0u
-            ? RGB_CENTRE_INDEX + flash_ring
-            : RGB_CENTRE_INDEX - flash_ring;
-        pixels[flash_pixel] = blend_colour(
-            pixels[flash_pixel], (rgb_t){100,100,100}, 72u);
-        --ratchet_flash_frames;
-    }
     flush();
 }
 
